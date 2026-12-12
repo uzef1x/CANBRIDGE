@@ -75,8 +75,33 @@ static unsigned osc_mhz(ACAN2517FDSettings::Oscillator o) {
 // FSCK <= 0.85*(FSYSCLK/2) = 8.5 MHz (DS20006027B, Note 3), so its register
 // read-back test trips. Silent and self-correcting — just not something to rely
 // on, hence the frame-based test below.
+//
+// end() is only safe once the ESP-IDF GPIO ISR service exists. end() disables
+// interrupts and then calls detachInterrupt(); with no service installed,
+// gpio_isr_handler_remove() logs "GPIO isr service is not installed", and
+// logging with interrupts disabled abort()s (newlib's recursive stdout lock,
+// locks.c). Arduino installs the service lazily inside the first
+// attachInterrupt(), which begin() only reaches after its early SPI/oscillator
+// checks pass. So a board with no saved oscillator whose FIRST begin() failed
+// early crashed on the first trial switch, 600 ms after every boot — a boot
+// loop (GitHub issue #2, backtrace decoded against the v1.9.1 release image).
+// Fix: install the service once, before any begin()/end(), through Arduino's
+// own attachInterrupt() so its lazy install is marked done. Calling
+// gpio_install_isr_service() directly instead would make Arduino's later
+// install attempt log an "already installed" error on every boot.
+static void ARDUINO_ISR_ATTR noop_isr() {}
+
+static void ensureGpioIsrService() {
+  static bool done = false;
+  if (done) return;
+  attachInterrupt(MCP2518_INT_GPIO, noop_isr, FALLING);
+  detachInterrupt(MCP2518_INT_GPIO);
+  done = true;
+}
+
 static bool beginBusA(ACAN2517FDSettings::Oscillator osc,
                       ACAN2517FDSettings::OperationMode mode) {
+  ensureGpioIsrService();
   if (g_a_begun) gCanA.end();
   g_a_begun = true;
   ACAN2517FDSettings settings(osc, CAN_BITRATE, DataBitRateFactor::x1);
