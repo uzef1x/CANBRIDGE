@@ -247,7 +247,7 @@ input[readonly]{opacity:.8}
 <details class="settings">
   <summary>&#128295; Diagnostics &mdash; DTC scan</summary>
   <div class="settings-body">
-    <div class="sub">Reads and clears diagnostic trouble codes from every ECU. Transmits to the car &mdash; allowed only while parked. Disconnect any other diagnostic tool (LeafSpy) first.</div>
+    <div class="sub">Reads and clears diagnostic trouble codes from every ECU. Transmits to the car &mdash; allowed only while parked. Disconnect any other diagnostic tool first.</div>
     <div class="row" style="margin-top:8px">
       <button id="dtcScan">Scan all ECUs</button>
       <button id="dtcClearAll">Clear all faults</button>
