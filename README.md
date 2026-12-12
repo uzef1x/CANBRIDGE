@@ -102,25 +102,21 @@ needed:
   shows that line right after flashing, e.g. `[webui] AP 'CANBRIDGE' password: …`.
   You can set your own password later from the dashboard's settings.
 - **Open** `http://10.0.0.1:8080` in a phone or laptop browser. If the page reports itself unreachable while the bridge is clearly running, the browser is silently upgrading the address to HTTPS, which the bridge cannot serve — Chrome does this even for explicitly typed `http://` addresses when its **"Always use secure connections"** setting is on (Chrome ⋮ → Settings → Privacy and security). Turn that setting off, or use a browser without forced HTTPS. Plain `http://10.0.0.1` also works. The AP answers the OS connectivity checks, so phones treat it as a normal network and route to the bridge over WiFi.
-- **Home WiFi (optional)**: from the dashboard's Settings the bridge can also
-  join your home network, so the dashboard is reachable at the bridge's home IP
-  in addition to the always-on `CANBRIDGE` access point.
 
 Features:
-- Status bar: active profile (LEAF / e-NV200 / Monitor), car state
-  (Idle/Driving/Charging/Discharging), which bus is the battery, WebSocket connection
-  state, uptime — plus a "Detected" field showing the wire-confirmed car
-  generation and battery size (battery only in Monitor mode).
+- Status bar: WebSocket connection state, active profile (LEAF / e-NV200 /
+  Monitor), CAN traffic, firmware version, uptime, free memory, car state
+  (Idle/Driving/Charging/Discharging, or Asleep) — plus a "Detected" field showing
+  the wire-confirmed car generation and battery size (battery only in Monitor
+  mode). The Battery heading shows which bridge port the battery is wired to.
 - Battery tiles: SOC, GIDs/kWh, SOH, pack voltage/current/power, temperature,
   charge/discharge power limits, relay/failsafe status, DTC.
 - Charging tiles: Charger, Charger voltage, Current to battery, Charge power, EVSE limit, and Charger status on cars that send it.
 - Drive tiles: speed (approx), gear, ECO, torque.
 - Inverter tiles: Input voltage, Motor RPM, Actual torque, Error code, Motor temp, Inverter temp.
-- Rolling ~15 s sparkline charts for power, SOC, and temperature.
 - **Battery cells** section: polls the LBC the same way an OBD diagnostic dongle does
   (0x79B/0x7BB diagnostic groups), one group per ~3 s, covering all 96 cell voltages,
-  balancing-shunt status, pack temperatures, Hx, insulation resistance, and the
-  battery's part number/serial/BMS ID. Auto-pauses for ~100 s whenever a real
+  balancing-shunt status, pack temperatures, Hx, and insulation resistance. Auto-pauses for ~100 s whenever a real
   OBD diagnostic tool is seen polling the bus, to avoid two ISO-TP conversations
   colliding on the same request ID.
 - **Cell imbalance history**: every cell-voltage poll, each of the 96 cells is
@@ -160,10 +156,10 @@ Features:
 
 The dashboard is a single embedded page (no filesystem/SD card involved) served
 straight from flash; the telemetry tap (`src/telemetry.*`) only reads frames on the
-bridge's existing forwarding path and never modifies them. All dashboard-originated CAN
-transmits are queued and sent from the dedicated CAN-pump task via `webui_drain_tx()`,
-the only code that touches the CAN drivers. They are never sent from the WiFi/web task,
-since the CAN drivers are not thread-safe.
+bridge's existing forwarding path and never modifies them. Every CAN transmit (custom
+frames, DTC scans and the cell readout) is sent from the dedicated CAN-pump task, the
+only task that touches the CAN drivers. The WiFi/web task only queues requests, since
+the CAN drivers are not thread-safe.
 
 ![The CANBRIDGE web dashboard — battery, charging, drive and inverter telemetry, battery cells with imbalance history, frame monitor, settings, custom CAN transmit, and the DTC diagnostics scan](CANBRIDGE-09-29-2026_07_08_PM.png)
 
@@ -212,6 +208,7 @@ src/leaf_translation.{h,cpp}    full LEAF battery-upgrade translation + read-onl
 src/env200_translation.{h,cpp}  e-NV200 (24→40 kWh) translation
 src/telemetry.{h,cpp}     read-only decoded-state tap for the web dashboard
 src/leaf_diag.{h,cpp}     OBD-style battery diagnostic polling (0x79B/0x7BB) for the dashboard
+src/dtc_tool.{h,cpp}      DTC scan & clear (UDS) for the dashboard's Diagnostics panel
 src/webui.{h,cpp}         WiFi soft-AP + async web server/WebSocket + CAN-TX queue
 src/webui_page.h          embedded dashboard HTML/CSS/JS (PROGMEM)
 src/ap_config.{h,cpp}     WiFi AP password persistence (NVS)
