@@ -212,7 +212,13 @@ void telemetry_capture(BridgeBus from, const BridgeFrame &f) {
     case 0x5BC: {  // battery, 100-500 ms — GIDs (muxed) / SOH
       g_telemetry.last_battery_frame_ms = now;
       uint32_t mux = get_le(f.data, 32, 1);  // LB_Remain_Cap_Segment_Switch
-      if (mux == 0) {  // 0 = remaining GIDs (per spec; capture only in this state)
+      // LB_MaxGIDS (bit 44, AZE0 DBC): when set, the GIDs field carries the
+      // pack's MAX GIDs, not the remaining GIDs. Upgrade packs interleave both
+      // (reference log ME0_40kWh Startup: 64 remaining / 500 max), so without
+      // this check the tile flipped between them (GitHub issue #4: 36 <-> 375).
+      // Same test the translation uses before taking GIDs (data[5] & 0x10).
+      uint32_t max_gids = get_le(f.data, 44, 1);
+      if (mux == 0 && max_gids == 0) {  // 0 = remaining GIDs (per spec; capture only in this state)
         g_telemetry.gids = (int32_t)get_be(f.data, 7, 10);
       }
       g_telemetry.soh_pct = (int32_t)get_le(f.data, 33, 7);
