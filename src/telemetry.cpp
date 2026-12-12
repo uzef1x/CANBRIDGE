@@ -21,7 +21,7 @@ static uint32_t g_dropped_id_seen_count[2];
 void telemetry_begin() {
   g_telemetry.battery_bus     = -1;   // unknown until 0x55B is seen
   g_telemetry.usable_soc_pct  = -1;   // absent on ZE0
-  g_telemetry.gids            = -1;   // not yet seen / muxed-out
+  g_telemetry.gids            = -1;   // not yet seen
   g_telemetry.vcm_awake       = -1;   // unknown until 0x50B is seen
   g_telemetry.ac_voltage_v     = -1;  // no AC measurement until 0x380 seen
   g_telemetry.evse_limit_a     = -1;  // no EVSE until 0x5BF seen
@@ -209,16 +209,23 @@ void telemetry_capture(BridgeBus from, const BridgeFrame &f) {
       break;
     }
 
-    case 0x5BC: {  // battery, 100-500 ms — GIDs (muxed) / SOH
+    case 0x5BC: {  // battery, 100-500 ms — remaining GIDs / SOH
       g_telemetry.last_battery_frame_ms = now;
-      uint32_t mux = get_le(f.data, 32, 1);  // LB_Remain_Cap_Segment_Switch
-      // LB_MaxGIDS (bit 44, AZE0 DBC): when set, the GIDs field carries the
-      // pack's MAX GIDs, not the remaining GIDs. Upgrade packs interleave both
-      // (reference log ME0_40kWh Startup: 64 remaining / 500 max), so without
-      // this check the tile flipped between them (GitHub issue #4: 36 <-> 375).
-      // Same test the translation uses before taking GIDs (data[5] & 0x10).
-      uint32_t max_gids = get_le(f.data, 44, 1);
-      if (mux == 0 && max_gids == 0) {  // 0 = remaining GIDs (per spec; capture only in this state)
+      // Remaining GIDs, 7|10 big-endian. Two kinds of frame are skipped, the
+      // same two the translation skips before taking GIDs:
+      //  - byte 0 == 0xFF: start-up frames, field not valid yet (reads 1023).
+      //  - LB_MaxGIDS (bit 44, AZE0 DBC) set: the field carries the pack's MAX
+      //    GIDs, not the remaining GIDs. Upgrade packs interleave both
+      //    (reference log ME0_40kWh Startup: 64 remaining / 500 max), so without
+      //    this check the tile flipped between them (GitHub issue #4: 36 <-> 375).
+      // Bit 32 (LB_Remain_Cap_Segment_Switch) is NOT a GIDs mux: in the ZE0,
+      // AZE0 and ZE1 DBCs it only switches the dash-bar segment field, and in
+      // five reference logs (ZE0/AZE0 24 kWh, 30 and 40 kWh upgrades) frames
+      // with it set carry the same remaining GIDs (within 1). Gating on it only
+      // halved the tile's update rate, so it is no longer checked.
+      const bool startup_invalid = (f.data[0] == 0xFF);
+      const bool max_gids_frame  = get_le(f.data, 44, 1) != 0;
+      if (!startup_invalid && !max_gids_frame) {
         g_telemetry.gids = (int32_t)get_be(f.data, 7, 10);
       }
       g_telemetry.soh_pct = (int32_t)get_le(f.data, 33, 7);

@@ -53,7 +53,7 @@ struct Telemetry {
   uint32_t t_55b_ms;
 
   // 0x5BC (battery, 100-500 ms)
-  int32_t  gids;                // -1 = not yet seen / muxed-out
+  int32_t  gids;                // remaining GIDs; -1 = not yet seen
   int32_t  soh_pct;
   uint32_t t_5bc_ms;
 
