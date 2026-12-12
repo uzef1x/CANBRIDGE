@@ -552,9 +552,7 @@ function shuntActive(shuntsHex,n){
 // always keeping 25% headroom past the furthest cell so its bar never
 // shrinks below 10% of the height (a weak cell must stay visible). It used to
 // zoom to min-10..max+10, which made a healthy 17 mV spread fill the whole height.
-// The top and bottom values are printed in a left margin, so the scale is
-// always visible and no label covers a bar.
-var CELL_HALF_MV=50, CELL_AXIS_W=30;
+var CELL_HALF_MV=50;
 function drawCells(d){
   var c=$('chCells'); var w=c.clientWidth||300,h=100;
   if(c.width!==w*2||c.height!==h*2){c.width=w*2;c.height=h*2;}
@@ -567,13 +565,10 @@ function drawCells(d){
   var half=Math.max(CELL_HALF_MV,Math.ceil(Math.max(max-avg,avg-min)*1.25));
   var lo=avg-half,hi=avg+half;
   var minI=mv.indexOf(min), maxI=mv.indexOf(max);
-  var bw=(w-CELL_AXIS_W)/mv.length;
-  ctx.fillStyle='#8b96a3'; ctx.font='9px -apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign='right';
-  ctx.textBaseline='top';    ctx.fillText(String(hi),CELL_AXIS_W-4,2);
-  ctx.textBaseline='bottom'; ctx.fillText(String(lo),CELL_AXIS_W-4,h-2);
+  var bw=w/mv.length;
   for(var i=0;i<mv.length;i++){
     var bh=Math.max(((mv[i]-lo)/(hi-lo))*h,1);
-    var x=CELL_AXIS_W+i*bw, y=h-bh;
+    var x=i*bw, y=h-bh;
     ctx.fillStyle = i===minI?'#ff4d4f':(i===maxI?'#2ecc71':(i===hoverCell?'#ffffff':'#3fb0ff'));
     ctx.fillRect(x+0.5,y,Math.max(bw-1,1),bh);
     if(d.shunts && shuntActive(d.shunts,i)){
@@ -588,7 +583,7 @@ function drawCells(d){
 function cellHoverAt(clientX){
   if(!lastCells)return;
   var c=$('chCells'); var rect=c.getBoundingClientRect();
-  var idx=Math.floor((clientX-rect.left-CELL_AXIS_W)/(rect.width-CELL_AXIS_W)*lastCells.mv.length);
+  var idx=Math.floor((clientX-rect.left)/rect.width*lastCells.mv.length);
   if(idx<0)idx=0; if(idx>=lastCells.mv.length)idx=lastCells.mv.length-1;
   hoverCell=idx;
   $('cellTip').textContent='cell '+(idx+1)+': '+lastCells.mv[idx]+' mV';
@@ -601,9 +596,9 @@ function drawCellsPlaceholder(){
   if(c.width!==w*2||c.height!==h*2){c.width=w*2;c.height=h*2;}
   var ctx=c.getContext('2d'); ctx.setTransform(2,0,0,2,0,0);
   ctx.clearRect(0,0,w,h);
-  var bw=(w-CELL_AXIS_W)/96;
+  var bw=w/96;
   ctx.fillStyle='#2a3442';
-  for(var i=0;i<96;i++) ctx.fillRect(CELL_AXIS_W+i*bw+0.5,h*0.35,Math.max(bw-1,1),h*0.65);
+  for(var i=0;i<96;i++) ctx.fillRect(i*bw+0.5,h*0.35,Math.max(bw-1,1),h*0.65);
 }
 drawCellsPlaceholder();
 
