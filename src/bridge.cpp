@@ -117,19 +117,37 @@ static void can_task(void *) {
 }
 
 void bridge_start_can_task() {
-  esp_task_wdt_init(WDT_TIMEOUT_S, true);  // reconfigure the global TWDT (idempotent)
-
-  // The IDF/Arduino boot already subscribes the core-0 IDLE task to the TWDT.
+  // Reconfigure the global TWDT: 2 s, panic (= reboot) on timeout, and NO idle
+  // task watched (idle_core_mask = 0).
+  //
+  // The IDF/Arduino boot already subscribes the core-0 IDLE task to the TWDT
+  // (CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0; core 1's IDLE is not watched).
   // Leaving it subscribed means a busy/wedged WiFi/AsyncTCP core (all on core 0)
   // would panic-reboot the bridge — dropping the battery off the EV-CAN — even
   // when CAN forwarding on core 1 is perfectly healthy. That is the opposite of
   // what we want: a web-side problem must NOT reboot a working bridge. So drop
-  // the core-0 IDLE subscription; the CAN task (added below, via
-  // esp_task_wdt_add in can_task) becomes the ONLY watched task. webui_broadcast()
-  // (the code that takes lwip/WebSocket locks) no longer runs on this task — it
-  // moved to the unwatched Arduino loop task — so an lwip stall there can no
-  // longer trip this watchdog at all.
-  disableCore0WDT();
+  // the core-0 IDLE subscription; the CAN task (added via esp_task_wdt_add in
+  // can_task) becomes the ONLY watched task. webui_broadcast() (the code that
+  // takes lwip/WebSocket locks) no longer runs on this task — it moved to the
+  // unwatched Arduino loop task — so an lwip stall there can no longer trip
+  // this watchdog at all.
+  //
+  // Arduino-ESP32 3.x/4.x (ESP-IDF 5+/6): the TWDT is already running at boot
+  // (CONFIG_ESP_TASK_WDT_INIT), so it must be RECONFIGURED; esp_task_wdt_init()
+  // would return ESP_ERR_INVALID_STATE. Reconfiguring with idle_core_mask = 0
+  // unsubscribes the core-0 IDLE task itself, so disableCore0WDT() is no longer
+  // called: on the new core it would only log a "Failed to remove" error, and
+  // deleting the idle task behind the TWDT's back would leave its idle mask
+  // stale. End state is identical to the 2.0.17 build (esp_task_wdt_init(2,
+  // true) + disableCore0WDT()): 2 s, panic, only the CAN task watched.
+  const esp_task_wdt_config_t wdt_cfg = {
+    .timeout_ms     = WDT_TIMEOUT_S * 1000,
+    .idle_core_mask = 0,
+    .trigger_panic  = true,
+  };
+  esp_err_t wdt_err = esp_task_wdt_reconfigure(&wdt_cfg);
+  if (wdt_err == ESP_ERR_INVALID_STATE) wdt_err = esp_task_wdt_init(&wdt_cfg);  // not running yet
+  if (wdt_err != ESP_OK) Serial.printf("[bridge] task watchdog setup FAILED: %d\n", (int)wdt_err);
 
   // Core 1 (APP_CPU, same core as the Arduino loop); WiFi/lwip live on core 0.
   // Priority 11 is ONE above the AsyncTCP task (CONFIG_ASYNC_TCP_PRIORITY = 10,

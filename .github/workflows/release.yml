@@ -50,8 +50,10 @@ jobs:
           BUILD=.pio/build/lilygo-t2canfd
           BOOT_APP0=$(find ~/.platformio/packages/framework-arduinoespressif32 -name boot_app0.bin | head -n1)
           test -n "$BOOT_APP0"
-          python ~/.platformio/packages/tool-esptoolpy/esptool.py \
-            --chip esp32s3 merge_bin \
+          # espressif32 9.x ships esptool v5 as the "tool-esptool" package (a
+          # standalone binary); the old "tool-esptoolpy/esptool.py" is gone.
+          ~/.platformio/packages/tool-esptool/esptool \
+            --chip esp32s3 merge-bin \
             -o "$RUNNER_TEMP/CANBRIDGE_${VERSION}.factory.bin" \
             0x0     "$BUILD/bootloader.bin" \
             0x8000  "$BUILD/partitions.bin" \
@@ -72,7 +74,7 @@ jobs:
           echo "image magic=0x$MAGIC header[3]=0x$HDR"
           test "$MAGIC" = "e9" || { echo "::error::not an ESP32 image (magic 0x$MAGIC)"; exit 1; }
           test "$HDR" = "4f"   || { echo "::error::flash-size header 0x$HDR != 0x4f (16MB) — this image would not boot"; exit 1; }
-          python ~/.platformio/packages/tool-esptoolpy/esptool.py --chip esp32s3 image_info "$IMG" > /dev/null
+          ~/.platformio/packages/tool-esptool/esptool --chip esp32s3 image-info "$IMG" > /dev/null
           # Fingerprint so anyone can verify the download.
           (cd "$RUNNER_TEMP" && sha256sum "CANBRIDGE_${VERSION}.factory.bin" > "CANBRIDGE_${VERSION}.factory.bin.sha256")
           cat "$RUNNER_TEMP/CANBRIDGE_${VERSION}.factory.bin.sha256"
