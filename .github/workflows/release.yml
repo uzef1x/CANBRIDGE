@@ -4,6 +4,12 @@
 # Trigger: push a tag like v1.2.3 (or run manually with a version label).
 # The image is committed to images/<version>/ on main — the installer page
 # lists that directory via the GitHub tree API.
+#
+# A tag like v1.2.3-beta.1 publishes a beta: the installer offers it as a
+# "Beta" choice next to the newest stable version, but only while the beta is
+# newer. An optional one-line images/<version>/notes.txt on main is shown
+# under the beta choice as "New in this beta: ...". The beta tag can sit on
+# a work branch; only its image lands on main.
 name: Build firmware image
 
 on:

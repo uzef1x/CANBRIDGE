@@ -29,15 +29,31 @@ p, ol {
     margin: 0 0 1.2rem;
 }
 
-select {
-    display: block;
-    min-width: 20rem;
-    padding: 0.4rem;
-}
-
 .note {
     font-size: 0.9rem;
     color: #555;
+}
+
+.choice {
+    display: block;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    padding: 0.7rem 0.9rem;
+    margin: 0 0 0.8rem;
+    cursor: pointer;
+}
+
+.choice input {
+    margin-right: 0.5rem;
+}
+
+.choice .note {
+    display: block;
+    margin: 0.3rem 0 0 1.6rem;
+}
+
+.choice.beta {
+    border-color: #d9a400;
 }
 </style>
 <!-- esp-web-tools 10.4.0, vendored into this repo (docs/vendor/esp-web-tools/)
@@ -61,18 +77,38 @@ from a Chrome or Edge browser.</p>
 <p>Plug the LilyGo T-2CANFD into your computer with a USB-C cable.
 Power it from USB only while flashing (no 12&nbsp;V on VIN).</p>
 
-<p id="fw-line">Loading the latest firmware…</p>
+<p id="fw-line">Loading the firmware list…</p>
 
 <div id="install" style="display: none">
 
-<h2>Step 2: Install</h2>
+<h2>Step 2: Choose a version</h2>
+
+<label class="choice" id="stable-choice">
+  <input type="radio" name="channel" value="stable" checked>
+  <b>Stable: <span id="stable-ver"></span></b> (recommended)
+  <span class="note">The version for everyday use.</span>
+</label>
+
+<label class="choice beta" id="beta-choice" style="display: none">
+  <input type="radio" name="channel" value="beta">
+  <b>Beta: <span id="beta-ver"></span></b> (for testers)
+  <span class="note"><span id="beta-notes"></span>
+  An early version that may still have problems. If you find one, please
+  <a href="https://github.com/uzef1x/CANBRIDGE/issues">report it on GitHub</a>
+  and say which version you installed. To go back, install Stable from this
+  page.</span>
+</label>
+
+<h2>Step 3: Install</h2>
 
 <p>Click the button, pick your board's serial port, and choose
 <b>Install</b>. Select "Erase device" on a first-time install.</p>
 
+<p id="installs-line"></p>
+
 <esp-web-install-button></esp-web-install-button>
 
-<h2>Step 3: Read the WiFi password</h2>
+<h2>Step 4: Read the WiFi password</h2>
 
 <p>The bridge creates its own WiFi network with a password unique to your
 device. In the installer dialog, choose <b>Logs &amp; Console</b>, then click
@@ -101,49 +137,109 @@ while clicking Connect, and release it once erasing/installing starts.</p>
 const REPO = "uzef1x/CANBRIDGE";
 const RAW  = "https://raw.githubusercontent.com/" + REPO + "/main/";
 
-// images/<version>/<name>.factory.bin — one merged image per release
+// images/<version>/<name>.factory.bin — one merged image per release.
+// Stable versions are vX.Y.Z, betas are vX.Y.Z-beta.N; any other folder
+// name is ignored. A beta may carry images/<version>/notes.txt, a one-line
+// "what is new" shown under its choice.
 const image_by_version = {};
 
+function parseVersion(v) {
+    const m = /^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/.exec(v);
+    if (!m) return null;
+    // A release sorts after its own betas: v1.10.0 > v1.10.0-beta.3
+    return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : 0, +(m[4] || 0)];
+}
+
+function newer(a, b) {  // true if version a is newer than version b
+    const pa = parseVersion(a), pb = parseVersion(b);
+    for (let i = 0; i < pa.length; i++) {
+        if (pa[i] !== pb[i]) return pa[i] > pb[i];
+    }
+    return false;
+}
+
+function newest(list) {
+    return list.reduce((best, v) => (best === null || newer(v, best)) ? v : best, null);
+}
+
+const manifest_url = {};
+function manifestFor(version) {
+    if (!manifest_url[version]) {
+        const manifest = {
+            "name": "CANBRIDGE",
+            "version": version,
+            "new_install_prompt_erase": true,
+            "builds": [{
+                "chipFamily": "ESP32-S3",
+                "improv": false,
+                "parts": [{ "path": RAW + image_by_version[version], "offset": 0 }]
+            }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: "application/json" });
+        manifest_url[version] = URL.createObjectURL(blob);
+    }
+    return manifest_url[version];
+}
+
 const fwLine = document.getElementById("fw-line");
+const installsLine = document.getElementById("installs-line");
+let stable = null, beta = null;
+
+function choose(version) {
+    document.querySelector("esp-web-install-button").manifest = manifestFor(version);
+    installsLine.innerHTML = "Installs: <b>" + version + "</b>";
+}
+
+document.querySelectorAll('input[name="channel"]').forEach(r =>
+    r.addEventListener("change", () => choose(r.value === "beta" ? beta : stable)));
+
 fetch("https://api.github.com/repos/" + REPO + "/git/trees/main?recursive=1")
     .then(r => r.json())
     .then(r => {
         (r.tree || []).forEach(t => {
             const bits = t.path.split("/");
-            if (bits.length === 3 && bits[0] === "images" && bits[2].endsWith(".factory.bin")) {
+            if (bits.length === 3 && bits[0] === "images" && bits[2].endsWith(".factory.bin")
+                    && parseVersion(bits[1])) {
                 image_by_version[bits[1]] = t.path;
             }
         });
 
-        const versions = Object.keys(image_by_version).sort((a, b) => {
-            const pa = a.replace(/^v/, "").split(".").map(Number);
-            const pb = b.replace(/^v/, "").split(".").map(Number);
-            for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-                const diff = (pb[i] || 0) - (pa[i] || 0);
-                if (diff !== 0) return diff;
-            }
-            return 0;
-        });
+        const versions = Object.keys(image_by_version);
+        stable = newest(versions.filter(v => !v.includes("-beta.")));
+        beta   = newest(versions.filter(v => v.includes("-beta.")));
+        // Offer a beta only while it is newer than the stable version.
+        if (beta && stable && !newer(beta, stable)) beta = null;
 
-        if (!versions.length) {
+        if (!stable && !beta) {
             fwLine.textContent = "No firmware published yet.";
             return;
         }
 
-        const latest = versions[0];
-        const manifest = {
-            "name": "CANBRIDGE",
-            "version": latest,
-            "new_install_prompt_erase": true,
-            "builds": [{
-                "chipFamily": "ESP32-S3",
-                "improv": false,
-                "parts": [{ "path": RAW + image_by_version[latest], "offset": 0 }]
-            }]
-        };
-        const blob = new Blob([JSON.stringify(manifest)], { type: "application/json" });
-        document.querySelector("esp-web-install-button").manifest = URL.createObjectURL(blob);
-        fwLine.innerHTML = "Firmware: <b>" + latest + "</b>";
+        if (stable) {
+            document.getElementById("stable-ver").textContent = stable;
+        } else {
+            document.getElementById("stable-choice").style.display = "none";
+        }
+        if (beta) {
+            document.getElementById("beta-ver").textContent = beta;
+            document.getElementById("beta-choice").style.display = "block";
+            fetch(RAW + "images/" + beta + "/notes.txt")
+                .then(n => n.ok ? n.text() : "")
+                .then(text => {
+                    text = text.trim();
+                    if (text) {
+                        const notes = document.getElementById("beta-notes");
+                        notes.textContent = "New in this beta: " + text;
+                        notes.after(document.createElement("br"));
+                    }
+                })
+                .catch(() => {});
+        }
+
+        const first = stable || beta;
+        document.querySelector('input[name="channel"][value="' + (stable ? "stable" : "beta") + '"]').checked = true;
+        choose(first);
+        fwLine.style.display = "none";
         document.getElementById("install").style.display = "block";
     })
     .catch(() => {

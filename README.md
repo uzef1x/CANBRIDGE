@@ -188,9 +188,12 @@ swapped mid-run.
 ## Flash from a web browser
 
 Open **<https://uzef1x.github.io/CANBRIDGE/>** in Chrome or Edge, plug the board in
-over USB-C and click Install — the page always flashes the latest firmware. The
-page can then show the board's serial output, which is where you read the WiFi
-password it generated. Nothing else needs configuring: the bridge starts in
+over USB-C and click Install. The page offers the latest **Stable** firmware and,
+while one is out, a newer **Beta** for testers who want to try changes early and
+report problems in [Issues](https://github.com/uzef1x/CANBRIDGE/issues) — please
+say which version you installed (the dashboard shows it). The page can then show
+the board's serial output, which is where you read the WiFi password it
+generated. Nothing else needs configuring: the bridge starts in
 Monitor, and the profile is set later from its dashboard.
 
 ## Code layout
