@@ -1,0 +1,1 @@
+home WiFi is back, on the latest ESP32 software.
