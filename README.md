@@ -102,10 +102,13 @@ needed:
   shows that line right after flashing, e.g. `[webui] AP 'CANBRIDGE' password: …`.
   You can set your own password later from the dashboard's settings.
 - **Open** `http://10.0.0.1:8080` in a phone or laptop browser. If the page reports itself unreachable while the bridge is clearly running, the browser is silently upgrading the address to HTTPS, which the bridge cannot serve — Chrome does this even for explicitly typed `http://` addresses when its **"Always use secure connections"** setting is on (Chrome ⋮ → Settings → Privacy and security). Turn that setting off, or use a browser without forced HTTPS. Plain `http://10.0.0.1` also works. The AP answers the OS connectivity checks, so phones treat it as a normal network and route to the bridge over WiFi.
+- **Home WiFi (optional)**: from the dashboard's Settings the bridge can also
+  join your home network, so the dashboard is reachable at the bridge's home IP
+  in addition to the always-on `CANBRIDGE` access point.
 
 Features:
 - Status bar: WebSocket connection state, active profile (LEAF / e-NV200 /
-  Monitor), CAN traffic, firmware version, uptime, free memory, car state
+  Monitor), CAN traffic, firmware version, uptime, free memory, home WiFi, car state
   (Idle/Driving/Charging/Discharging, or Asleep) — plus a "Detected" field showing
   the wire-confirmed car generation and battery size (battery only in Monitor
   mode). The Battery heading shows which bridge port the battery is wired to.
@@ -215,6 +218,7 @@ src/dtc_tool.{h,cpp}      DTC scan & clear (UDS) for the dashboard's Diagnostics
 src/webui.{h,cpp}         WiFi soft-AP + async web server/WebSocket + CAN-TX queue
 src/webui_page.h          embedded dashboard HTML/CSS/JS (PROGMEM)
 src/ap_config.{h,cpp}     WiFi AP password persistence (NVS)
+src/wifi_client.{h,cpp}   optional home-WiFi join next to the AP + network scan (NVS)
 src/fw_version.h          hand-set firmware version constant (dashboard + boot log)
 src/main.cpp              setup() / loop() + boot self-test
 ```
