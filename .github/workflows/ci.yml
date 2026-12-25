@@ -1,0 +1,31 @@
+# Checks every branch push and pull request: host tests plus a firmware build.
+# Publishing is release.yml's job (v* tags only); this one never runs on tags
+# and cannot write to the repository.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Host tests
+        run: test/run.sh
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build firmware
+        run: pio run -e lilygo-t2canfd

@@ -34,6 +34,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The dashboard and boot log show FW_VERSION, so a tag that disagrees
+      # with it would publish a mislabelled image. Manual runs take a free label.
+      - name: Check FW_VERSION matches the tag
+        if: github.event_name == 'push'
+        run: |
+          FW=$(sed -n 's/^#define FW_VERSION "\(.*\)"$/\1/p' src/fw_version.h)
+          test "$FW" = "$GITHUB_REF_NAME" || { echo "::error::FW_VERSION '$FW' in src/fw_version.h != tag '$GITHUB_REF_NAME'"; exit 1; }
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
