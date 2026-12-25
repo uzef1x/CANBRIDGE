@@ -194,7 +194,12 @@ document.querySelectorAll('input[name="channel"]').forEach(r =>
     r.addEventListener("change", () => choose(r.value === "beta" ? beta : stable)));
 
 fetch("https://api.github.com/repos/" + REPO + "/git/trees/main?recursive=1")
-    .then(r => r.json())
+    .then(r => {
+        // fetch() resolves on HTTP errors too; without this check a refused
+        // request reads as an empty list ("No firmware published yet").
+        if (!r.ok) throw r.status;
+        return r.json();
+    })
     .then(r => {
         (r.tree || []).forEach(t => {
             const bits = t.path.split("/");
@@ -242,8 +247,11 @@ fetch("https://api.github.com/repos/" + REPO + "/git/trees/main?recursive=1")
         fwLine.style.display = "none";
         document.getElementById("install").style.display = "block";
     })
-    .catch(() => {
-        fwLine.textContent = "Failed to load the firmware list — reload the page.";
+    .catch(status => {
+        // GitHub answers 403 or 429 once an address passes its hourly limit.
+        fwLine.textContent = (status === 403 || status === 429)
+            ? "GitHub is limiting requests from your network right now, so the firmware list could not be loaded. Try again in up to an hour."
+            : "Failed to load the firmware list — reload the page.";
     });
 </script>
 
