@@ -145,6 +145,34 @@ static bool beginBusB() {
   return twai_start() == ESP_OK;
 }
 
+// TWAI does not leave bus-off by itself: recovery has to be initiated, and it
+// ends in STOPPED, from where the driver has to be started again. Both steps are
+// non-blocking and spread over successive calls. (CAN-A needs none of this: the
+// MCP2518FD restarts bus-off recovery in hardware.)
+static constexpr uint32_t BUSB_CHECK_MS = 100;
+
+static uint32_t g_b_check_ms   = 0;
+static bool     g_b_recovering = false;  // we initiated recovery, restart pending
+static uint32_t g_tx_fail[2]   = {0, 0};  // indexed by BridgeBus; CAN task only
+static uint32_t g_b_bus_off    = 0;
+
+static void recoverBusB() {
+  const uint32_t now = millis();
+  if (now - g_b_check_ms < BUSB_CHECK_MS) return;
+  g_b_check_ms = now;
+
+  twai_status_info_t info;
+  if (twai_get_status_info(&info) != ESP_OK) return;
+  if (info.state == TWAI_STATE_BUS_OFF) {
+    if (twai_initiate_recovery() == ESP_OK) {
+      g_b_recovering = true;
+      g_b_bus_off++;
+    }
+  } else if (info.state == TWAI_STATE_STOPPED && g_b_recovering) {
+    if (twai_start() == ESP_OK) g_b_recovering = false;  // else retry next check
+  }
+}
+
 // ── Public API ───────────────────────────────────────────────────────────────
 bool canbus_begin() {
   bool a = beginBusA();
@@ -153,6 +181,7 @@ bool canbus_begin() {
 }
 
 void canbus_poll() {
+  recoverBusB();  // before the early return: runs whether or not CAN-A detects
   if (!g_detecting) return;
 
   // Trial frames are consumed here, never forwarded: until a trial has proved
@@ -223,13 +252,17 @@ void canbus_send(BridgeBus bus, const BridgeFrame &in) {
     m.type = CANFDMessage::CAN_DATA;    // classic 2.0B data frame, no BRS
     m.len  = in.dlc;
     for (uint8_t i = 0; i < in.dlc; i++) m.data[i] = in.data[i];
-    gCanA.tryToSend(m);
+    if (!gCanA.tryToSend(m)) g_tx_fail[BUS_A]++;
   } else {
     twai_message_t m = {};
     m.identifier       = in.id;
     m.extd             = in.ext ? 1 : 0;
     m.data_length_code = in.dlc;
     for (uint8_t i = 0; i < in.dlc; i++) m.data[i] = in.data[i];
-    twai_transmit(&m, 0);               // non-blocking
+    if (twai_transmit(&m, 0) != ESP_OK) g_tx_fail[BUS_B]++;  // non-blocking
   }
 }
+
+uint32_t canbus_tx_failures(BridgeBus bus) { return g_tx_fail[bus]; }
+
+uint32_t canbus_b_bus_off_count() { return g_b_bus_off; }

@@ -93,7 +93,7 @@ static TaskHandle_t g_can_task = nullptr;
 static void can_task(void *) {
   esp_task_wdt_add(NULL);  // watch THIS task (a stuck SPI/TWAI TX -> reboot)
   for (;;) {
-    canbus_poll();  // CAN-A oscillator detection (no-op once locked / restored)
+    canbus_poll();  // CAN-B bus-off recovery + CAN-A oscillator detection
 
     if (vehicle_active() == VEHICLE_LEAF) leaf_tick();
 
@@ -107,8 +107,12 @@ static void can_task(void *) {
     const uint32_t now = millis();
     if (now - g_last_report_ms >= 2000) {
       g_last_report_ms = now;
-      Serial.printf("[bridge] A->B: %lu   B->A: %lu\n",
-                    (unsigned long)g_a_to_b, (unsigned long)g_b_to_a);
+      Serial.printf("[bridge] A->B: %lu   B->A: %lu   txfail A: %lu B: %lu"
+                    "   busoff B: %lu\n",
+                    (unsigned long)g_a_to_b, (unsigned long)g_b_to_a,
+                    (unsigned long)canbus_tx_failures(BUS_A),
+                    (unsigned long)canbus_tx_failures(BUS_B),
+                    (unsigned long)canbus_b_bus_off_count());
     }
 
     esp_task_wdt_reset();

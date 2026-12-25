@@ -14,8 +14,9 @@
 // state machine and returns without waiting for it.
 bool canbus_begin();
 
-// Drive the CAN-A oscillator detection state machine; no-op once the
-// oscillator is known. CAN-pump task ONLY — it owns SPI to the MCP2518FD.
+// Drive CAN-B (TWAI) bus-off recovery, and the CAN-A oscillator detection state
+// machine until the oscillator is known. Never blocks. CAN-pump task ONLY — it
+// owns SPI to the MCP2518FD.
 void canbus_poll();
 
 // Persist a newly detected CAN-A oscillator. Arduino loop task ONLY: this is an
@@ -27,3 +28,10 @@ bool canbus_receive(BridgeBus bus, BridgeFrame &out);
 
 // Queue a frame for transmission on `bus`.
 void canbus_send(BridgeBus bus, const BridgeFrame &in);
+
+// Frames the driver refused to queue for `bus`, since boot. The intentional
+// CAN-A drop during oscillator detection is not counted. CAN-pump task ONLY.
+uint32_t canbus_tx_failures(BridgeBus bus);
+
+// CAN-B bus-off events since boot. CAN-pump task ONLY.
+uint32_t canbus_b_bus_off_count();
