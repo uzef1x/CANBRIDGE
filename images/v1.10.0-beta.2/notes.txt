@@ -1,0 +1,1 @@
+CAN-B now recovers by itself from a bus-off error instead of staying dead until a reboot. Home WiFi as in beta.1.
