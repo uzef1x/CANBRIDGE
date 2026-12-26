@@ -6,4 +6,4 @@
 // the newest stable version. Must match the git tag pushed for the release
 // (the tag push triggers the CI image build). Shown in the web dashboard and
 // the boot log.
-#define FW_VERSION "v1.10.0-beta.1"
+#define FW_VERSION "v1.10.0-beta.2"
